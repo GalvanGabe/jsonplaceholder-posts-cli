@@ -59,7 +59,7 @@ def list_posts() -> None:
         if not posts:
             print("\n[yellow]Nenhuma publicação encontrada![/yellow]")
         else:
-            print(f"\n[green]=== Publicações - qtd:{len(posts)} ===[/green]")
+            print(f"\n[green]=== Publicações - qtd: {len(posts)} ===[/green]")
             paginate_posts(posts, show_user=False)
     else:
         print(f"\n[red]Erro: Formato inesperado! {type(posts)}[/red]")

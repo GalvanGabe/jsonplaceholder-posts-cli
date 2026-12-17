@@ -1,8 +1,13 @@
 import unittest
 from unittest.mock import MagicMock, patch
 import requests
-
+import io
+import re
 import main
+
+class BaseCliTest(unittest.TestCase):
+    def strip_ansi(self, text: str) -> str:
+        return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 class TestApiRequest(unittest.TestCase):
 
@@ -54,20 +59,98 @@ class TestApiRequest(unittest.TestCase):
         self.assertIsNone(result)
         mock_request.assert_called_once()
 
-class TestListPosts(unittest.TestCase):
-    ...
+class TestListPosts(BaseCliTest):
 
-class TestGetPostsByUser(unittest.TestCase):
-    ...
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_returns_early_when_api_returns_none(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = None
+        result = main.list_posts()
+        self.assertIsNone(result)
+        mock_api_request.assert_called_once_with("GET", main.BASE_URL)
+        self.assertEqual(mock_stdout.getvalue(), "")
 
-class TestGetPostById(unittest.TestCase):
-    ...
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_prints_warning_when_posts_list_is_empty(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = []
+        main.list_posts()
+        output = mock_stdout.getvalue()
+        self.assertIn("Nenhuma publicação encontrada!", output)
 
-class TestCreatePost(unittest.TestCase):
-    ...
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_displays_posts_when_list_has_items(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = [
+            {"id": 1, "title": "Primeiro post", "body": "Conteúdo um"},
+            {"id": 2, "title": "Segundo post", "body": "Conteúdo dois"},
+        ]
+        main.list_posts()
+        clean_output = self.strip_ansi(mock_stdout.getvalue())
+        self.assertIn("Publicações - qtd: 2", clean_output)
+        self.assertIn("ID: 1", clean_output)
+        self.assertIn("Título: Primeiro post", clean_output)
+        self.assertIn("Conteúdo: Conteúdo um", clean_output)
+        self.assertIn("ID: 2", clean_output)
+        self.assertIn("Título: Segundo post", clean_output)
+        self.assertIn("Conteúdo: Conteúdo dois", clean_output)
 
-class TestSearchByTitle(unittest.TestCase):
-    ...
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_prints_error_when_response_has_unexpected_type(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = {"unexpected": "data"}
+        main.list_posts()
+        output = mock_stdout.getvalue()
+        self.assertIn("Formato inesperado!", output)
 
-class TestShowMenu(unittest.TestCase):
-    ...
+class TestGetPostsByUser(BaseCliTest):
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_returns_early_when_api_returns_none(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = None
+        result = main.get_posts_by_user(1)
+        self.assertIsNone(result)
+        mock_api_request.assert_called_once_with("GET", main.BASE_URL, params={"userId": 1})
+        self.assertEqual(mock_stdout.getvalue(), "")
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_prints_warning_when_user_has_no_posts(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = []
+        main.get_posts_by_user(99)
+        clean_output = self.strip_ansi(mock_stdout.getvalue())
+        self.assertIn("Nenhuma publicação encontrada do Usuário ID 99!", clean_output)
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_displays_posts_for_valid_user(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = [
+            {"userId": 2, "id": 11, "title": "Post do usuário 2", "body": "Conteúdo do post"}
+        ]
+        main.get_posts_by_user(2)
+        mock_api_request.assert_called_once_with("GET", main.BASE_URL, params={"userId": 2})
+        clean_output = self.strip_ansi(mock_stdout.getvalue())
+        self.assertIn("Publicações do Usuário ID 2", clean_output)
+        self.assertIn("ID: 11", clean_output)
+        self.assertIn("Título: Post do usuário 2", clean_output)
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_prints_error_when_response_has_unexpected_type(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = {"error": "unexpected"}
+        main.get_posts_by_user(1)
+        clean_output = self.strip_ansi(mock_stdout.getvalue())
+        self.assertIn("Formato inesperado!", clean_output)
+
+# class TestGetPostById(unittest.TestCase):
+#     ...
+
+# class TestCreatePost(unittest.TestCase):
+#     ...
+
+# class TestSearchByTitle(unittest.TestCase):
+#     ...
+
+# class TestShowMenu(unittest.TestCase):
+#     ...
