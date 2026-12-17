@@ -143,11 +143,90 @@ class TestGetPostsByUser(BaseCliTest):
         clean_output = self.strip_ansi(mock_stdout.getvalue())
         self.assertIn("Formato inesperado!", clean_output)
 
-# class TestGetPostById(unittest.TestCase):
-#     ...
+class TestGetPostById(BaseCliTest):
 
-# class TestCreatePost(unittest.TestCase):
-#     ...
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_returns_early_when_api_returns_none(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = None
+        result = main.get_post_by_id(1)
+        self.assertIsNone(result)
+        mock_api_request.assert_called_once_with("GET", f"{main.BASE_URL}/1")
+        self.assertEqual(mock_stdout.getvalue(), "")
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_displays_post_when_found(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = {
+            "userId": 1,
+            "id": 5,
+            "title": "Quinto post",
+            "body": "Conteúdo do quinto post",
+        }
+        main.get_post_by_id(5)
+        mock_api_request.assert_called_once_with("GET", f"{main.BASE_URL}/5")
+        clean_output = self.strip_ansi(mock_stdout.getvalue())
+        self.assertIn("ID: 5", clean_output)
+        self.assertIn("Título: Quinto post", clean_output)
+        self.assertIn("Conteúdo: Conteúdo do quinto post", clean_output)
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_prints_warning_when_post_not_found(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = {}
+        main.get_post_by_id(9999)
+        mock_api_request.assert_called_once_with("GET", f"{main.BASE_URL}/9999")
+        clean_output = self.strip_ansi(mock_stdout.getvalue())
+        self.assertIn("Nenhuma publicação encontrada", clean_output)
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_prints_error_when_response_has_unexpected_type(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = [{"id": 1}]
+        main.get_post_by_id(1)
+        clean_output = self.strip_ansi(mock_stdout.getvalue())
+        self.assertIn("Formato inesperado!", clean_output)
+
+class TestCreatePost(BaseCliTest):
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_creates_post_successfully(self, mock_api_request, mock_stdout):
+        expected_payload = {
+            "title": "Novo título",
+            "body": "Novo conteúdo detalhado",
+            "userId": 11,
+        }
+        expected_headers = {
+            "Content-type": "application/json; charset=UTF-8",
+        }
+        mock_api_request.return_value = {"id": 101, **expected_payload}
+        main.create_post("Novo título", "Novo conteúdo detalhado")
+        mock_api_request.assert_called_once_with(
+            "POST",
+            main.BASE_URL,
+            json=expected_payload,
+            headers=expected_headers,
+        )
+        clean_output = self.strip_ansi(mock_stdout.getvalue())
+        self.assertIn("Publicação enviada com sucesso!", clean_output)
+        self.assertIn("101", clean_output)
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_prints_failure_when_api_returns_none(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = None
+        main.create_post("Título", "Conteúdo válido")
+        clean_output = self.strip_ansi(mock_stdout.getvalue())
+        self.assertIn("Falha ao enviar!", clean_output)
+
+    @patch("sys.stdout", new_callable=io.StringIO)
+    @patch("main.api_request")
+    def test_prints_error_when_response_is_not_dict(self, mock_api_request, mock_stdout):
+        mock_api_request.return_value = ["lista_inesperada"]
+        main.create_post("Título", "Conteúdo válido")
+        clean_output = self.strip_ansi(mock_stdout.getvalue())
+        self.assertIn("Erro no envio!", clean_output)
 
 # class TestSearchByTitle(unittest.TestCase):
 #     ...
